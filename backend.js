@@ -51,6 +51,7 @@
       async search(query,country) {const r=await checked(db.rpc('search_dealbot',{query,country:country||''}));return {...r,offers:r.offers.map(d=>normalizeDeal(d,[{id:d.merchant_id,name:d.merchant_name}],[{id:d.category_id,slug:d.category_slug}]))};},
       demand(query,country,visitor) {return checked(db.rpc('record_search_demand',{query,country:country||'',visitor}));},
       demandClick(ticket,id) {return checked(db.rpc('attribute_search_click',{ticket,offer_id:id}));},
+      interest(country) {return checked(db.from('market_interest').select('deal_id,signals,priority,calculated_at').eq('country',country||'').order('priority',{ascending:false}).limit(1000));},
       demandAdmin() {return checked(db.rpc('admin_search_demand'));},
       async personal(userId) {
         const [favorites, compare, alerts] = await Promise.all(['favorites','compare_items','price_alerts'].map(t => checked(db.from(t).select('*').eq('user_id', userId))));

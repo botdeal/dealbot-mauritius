@@ -944,7 +944,33 @@ if (page === "admin") {
      HOME
   ========================================================== */
 
+  const interestCache = new Map();
+  function interestFor(deal) {return interestCache.get(market.country)?.rows?.get(deal.id);}
+  function interestOrder(a,b) {
+    const x=interestFor(a),y=interestFor(b);
+    return Number(!!y?.signals?.market_confirmed)-Number(!!x?.signals?.market_confirmed)
+      || (y?.priority||0)-(x?.priority||0) || b.score-a.score || a.id-b.id;
+  }
+  function interestLabel(deal) {
+    const s=interestFor(deal)?.signals;if(!s)return '';
+    if(s.dealbot_country_interest)return t("Intérêt observé sur DealBot")+' · '+(market.country||t("Tous pays"));
+    if(Number(s.price_drop_pct)>0&&Number(s.price)===deal.price&&s.currency===deal.currency)return t("Baisse observée")+' −'+Number(s.price_drop_pct).toFixed(2)+' % · '+t("7 derniers jours");
+    if(s.saved_global||s.alerts_global||s.clicks_global)return t("Intérêt observé sur DealBot")+' · '+t("Tous pays");
+    return s.recently_added?t("Récemment ajouté"):'';
+  }
+  function loadInterest() {
+    if(typeof api?.interest!=='function')return;
+    const country=market.country,old=interestCache.get(country);
+    if(old&&(old.pending||Date.now()-old.at<300000))return;
+    const entry={at:Date.now(),pending:true,rows:old?.rows||new Map()};interestCache.set(country,entry);
+    api.interest(country).then(rows=>{
+      entry.rows=new Map(rows.filter(r=>Date.now()-Date.parse(r.calculated_at)<7200000).map(r=>[Number(r.deal_id),r]));
+      entry.pending=false;
+      if(market.country===country&&['home','intelligence'].includes(document.querySelector('[data-page-section].active')?.getAttribute('data-page-section')))refreshCurrentPage();
+    }).catch(()=>{entry.pending=false;});
+  }
   function renderHome() {
+    loadInterest();
     renderStats();
     renderFeatured();
     renderHomeCategories();
@@ -959,7 +985,7 @@ if (page === "admin") {
   }
 
   function renderDiscoveryShelves() {
-    const visual = DEALS.filter(deal => deal.imageUrl).slice().sort((a,b) => b.score-a.score);
+    const visual = DEALS.filter(deal => deal.imageUrl).slice().sort(interestOrder);
     const picks = []; const categories = new Set();
     for (const deal of visual) if (!categories.has(deal.category)) { picks.push(deal); categories.add(deal.category); }
     for (const deal of visual) if (picks.length < 12 && !picks.includes(deal)) picks.push(deal);
@@ -977,6 +1003,7 @@ if (page === "admin") {
         const price=document.createElement('strong');price.textContent=money(deal.price,deal.currency);
         const store=document.createElement('small');store.textContent=deal.store;
         card.append(image,name,price,store);
+        const reason=interestLabel(deal);if(reason){const label=document.createElement('small');label.className='interest-label';label.textContent=reason;card.append(label);}
         if(id==='discountRail'){const badge=document.createElement('b');badge.className='discovery-discount';badge.textContent='−'+discount(deal)+'%';card.append(badge);}
         rail.appendChild(card);
       });
@@ -1035,7 +1062,7 @@ if (page === "admin") {
     grid.innerHTML = "";
 
     // Keep editorial picks first; diversify the remaining score-ranked discovery by category.
-    const ranked = DEALS.slice().sort((a,b) => Number(b.featured)-Number(a.featured) || b.score-a.score);
+    const ranked = DEALS.slice().sort((a,b) => Number(b.featured)-Number(a.featured) || interestOrder(a,b));
     const ordered = ranked.filter(deal => deal.featured);
     const buckets = new Map();
     ranked.filter(deal => !deal.featured).forEach(deal => {
@@ -2555,8 +2582,9 @@ if (page === "admin") {
     host.append(delta,svg,slider,output);
   }
   function renderIntelligence() {
+    loadInterest();
     const grid=document.getElementById('intelligenceGrid');grid.replaceChildren();
-    const list=DEALS.slice().sort((a,b)=>b.score-a.score).slice(0,8);
+    const list=DEALS.slice().sort(interestOrder).slice(0,8);
     document.getElementById('intelligenceEmpty').hidden=!!list.length;
     let coverage=document.getElementById('intelligenceCoverage');
     if(!coverage){coverage=document.createElement('div');coverage.id='intelligenceCoverage';coverage.className='intel-coverage';grid.before(coverage);}
@@ -2567,6 +2595,7 @@ if (page === "admin") {
     list.forEach(deal=>{
       const card=document.createElement('article');card.className='intel-card intel-terminal';
       card.innerHTML=`<div class="intel-product"><h3>${escapeHTML(deal.name)}</h3><span>${escapeHTML(deal.store)} · ${escapeHTML(categoryName(deal.category))}</span><strong>${money(deal.price,deal.currency)}</strong><span>${t("Score")} ${deal.score}/100 · ${deal.scoreMethod==='automatic-v1'?t("Automatique"):t("Éditorial")}</span></div><div class="intel-history">${t("Chargement de l’historique…")}</div><button type="button" class="btn ghost small" data-intel-detail="${deal.id}">${t("Voir l'offre")}</button>`;
+      const signal=document.createElement('p');signal.className='interest-label';signal.textContent=interestLabel(deal)||t("Aucun signal d’intérêt suffisant");card.querySelector('.intel-product').append(signal);
       if(deal.imageUrl){const img=document.createElement('img');img.src=deal.imageUrl;img.alt=deal.name;img.loading='lazy';img.decoding='async';img.width=320;img.height=240;img.referrerPolicy='no-referrer';card.prepend(img);}
       const method=document.createElement('details');method.className='score-method';const summary=document.createElement('summary');summary.textContent=t("Méthode du score");method.append(summary,deal.scoreMethod==='automatic-v1'?t("Score automatique v1 : réduction (50), stock (20), description/image (10), marchand vérifié (20)."):t("Score éditorial saisi par l’administrateur."));card.append(method);
       card.querySelector('button').addEventListener('click',()=>openDeal(deal.id));grid.append(card);

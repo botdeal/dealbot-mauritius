@@ -9,7 +9,7 @@ const delay = () => new Promise(r=>setTimeout(r,25));
 const raw = {id:11,name:'Phone <script>bad()</script>',price:12000,old_price:15000,currency:'MUR',merchant_id:1,category_id:1,status:'active',availability:'in_stock',original_url:'https://example.com/product',dealbot_score:75};
 const categories = [{id:1,slug:'technology',name_fr:'Technologie',name_en:'Technology',is_active:true,sort_order:0}];
 const deal = backend.normalizeDeal(raw,[{id:1,name:'Shop'}],categories);
-async function setup({catalogDeals=null,storedLang=null,user=null,role='user',empty=false,fail=false,hash='',saveFail=false,loginError=false,personalFail=false,personal={favorites:[],compare:[],alerts:[]}}={}) {
+async function setup({interestRows=null,catalogDeals=null,storedLang=null,user=null,role='user',empty=false,fail=false,hash='',saveFail=false,loginError=false,personalFail=false,personal={favorites:[],compare:[],alerts:[]}}={}) {
   const errors=[]; const vc=new VirtualConsole(); vc.on('jsdomError',e=>errors.push(e));
   const dom=new JSDOM(html,{url:'https://test.example/'+hash,runScripts:'outside-only',virtualConsole:vc});
   const w=dom.window; w.scrollTo=()=>{}; w.confirm=()=>true;
@@ -24,6 +24,7 @@ async function setup({catalogDeals=null,storedLang=null,user=null,role='user',em
     signInWithPassword:async()=>{if(loginError) throw Error('network failure');return {data:{session:{user:{id:'signed-in',email:'test@example.com'}}}};},
     signUp:async()=>({data:{session:null}}),resetPasswordForEmail:async()=>{calls.push(['recovery']);return {};},updateUser:async()=>({}),
     onAuthStateChange:fn=>{authListener=fn},signOut:async()=>{authListener('SIGNED_OUT',null);return{};}}})};
+  if(interestRows)api.interest=async()=>interestRows;
   w.DealBotBackend={...backend,create:()=>api};
   if(storedLang)w.localStorage.setItem('dealbot_language_v2',storedLang);
   w.eval(fs.readFileSync('i18n.js','utf8'));
@@ -564,4 +565,9 @@ test('universal search extends local results through the real index interface wi
 });
 test('external index failure preserves instant local results',async()=>{
  const {dom,w,api}=await setup({catalogDeals:[{...deal,name:'Portable monitor'}]});api.search=async()=>{throw Error('unavailable')};const input=w.document.getElementById('heroSearch');input.focus();input.value='monitor';input.dispatchEvent(new w.Event('input'));await new Promise(r=>setTimeout(r,1050));assert.match(w.document.getElementById('heroSearch-results').textContent,/Portable monitor/);assert.match(w.document.getElementById('heroSearch-status').textContent,/locaux/);dom.window.close();
+});
+
+test('real signal cache enriches Intelligence without inventing popularity or blocking catalog',async()=>{
+ const {dom,w,errors}=await setup({hash:'#intelligence',interestRows:[{deal_id:12,priority:15,calculated_at:new Date().toISOString(),signals:{price:12000,currency:'MUR',price_drop_pct:10}}]});
+ await delay();assert.match(w.document.querySelector('.intel-card').textContent,/Other phone/);assert.match(w.document.querySelector('.intel-card .interest-label').textContent,/Baisse observée/);assert.equal(errors.length,0);dom.window.close();
 });

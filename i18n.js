@@ -1,6 +1,13 @@
 (function(root){
 "use strict";
 const messages={
+"Intérêt observé sur DealBot":{"fr": "Intérêt observé sur DealBot", "en": "Interest observed on DealBot"},
+"Tous pays":{"fr": "Tous pays", "en": "All countries"},
+"Baisse observée":{"fr": "Baisse observée", "en": "Observed price drop"},
+"7 derniers jours":{"fr": "7 derniers jours", "en": "Last 7 days"},
+"Récemment ajouté":{"fr": "Récemment ajouté", "en": "Recently added"},
+"Aucun signal d’intérêt suffisant":{"fr": "Aucun signal d’intérêt suffisant", "en": "Insufficient interest signals"},
+
 "Les recherches produit normalisées sont agrégées par pays pendant 30 jours pour améliorer le catalogue. Un identifiant de session aléatoire limite les doublons, puis son empreinte est supprimée après 24 heures. Aucun compte ni adresse IP n’est associé à ces statistiques. Les requêtes contenant une adresse email, une URL ou un long numéro ne sont pas enregistrées. Le signal Do Not Track désactive cette collecte dans le navigateur.":{"fr": "Les recherches produit normalisées sont agrégées par pays pendant 30 jours pour améliorer le catalogue. Un identifiant de session aléatoire limite les doublons, puis son empreinte est supprimée après 24 heures. Aucun compte ni adresse IP n’est associé à ces statistiques. Les requêtes contenant une adresse email, une URL ou un long numéro ne sont pas enregistrées. Le signal Do Not Track désactive cette collecte dans le navigateur.", "en": "Normalized product searches are aggregated by country for 30 days to improve the catalogue. A random session identifier limits duplicates; its hash is deleted after 24 hours. No account or IP address is attached to these statistics. Queries containing an email address, URL or long number are not recorded. The browser Do Not Track signal disables this collection."},
 
 "Livraison":{"fr": "Livraison", "en": "Delivery"},
