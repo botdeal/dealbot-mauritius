@@ -11,7 +11,7 @@ on:
     branches: [main]
     paths: ['scripts/admitad/**', '.github/workflows/admitad-sync.yml', 'supabase/functions/dealbot-sync/github-auth.mjs']
   schedule:
-    - cron: '37 4 * * *'
+    - cron: '23 3 * * *'
 permissions:
   contents: read
   id-token: write
