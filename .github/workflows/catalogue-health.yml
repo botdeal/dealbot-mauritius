@@ -1,0 +1,82 @@
+name: Catalogue health
+on:
+  schedule:
+    - cron: '17 17 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/catalogue-health.yml']
+permissions: {}
+concurrency:
+  group: catalogue-health
+  cancel-in-progress: false
+jobs:
+  check:
+    if: github.repository == 'botdeal/dealbot-mauritius' && github.ref == 'refs/heads/main' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    outputs:
+      report: ${{ steps.check.outputs.report }}
+    steps:
+      - id: check
+        name: Check last complete import and summarize seven days
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/workflows/admitad-sync.yml" --jq .state > state
+          gh api "repos/$GITHUB_REPOSITORY/actions/workflows/admitad-sync.yml/runs?branch=main&per_page=100" > runs.json
+          python3 - <<'PY'
+          import datetime as dt, json, os, pathlib
+          now = dt.datetime.now(dt.timezone.utc)
+          state = pathlib.Path('state').read_text().strip()
+          runs = json.loads(pathlib.Path('runs.json').read_text())['workflow_runs']
+          rows = [(dt.datetime.fromisoformat(r['updated_at'].replace('Z','+00:00')), r['conclusion'])
+                  for r in runs if r['status']=='completed' and r['event'] in ('schedule','workflow_dispatch','push')
+                  and r['head_branch']=='main' and r['path']=='.github/workflows/admitad-sync.yml']
+          last = max((t for t, c in rows if c=='success'), default=None)
+          week = [c for t,c in rows if now-dt.timedelta(days=7) <= t <= now]
+          report = dict(checked_utc=now.isoformat(timespec='seconds'), active=state=='active',
+                        latest_success_utc=last.isoformat() if last else None,
+                        completed_7d=len(week), succeeded_7d=week.count('success'))
+          line = json.dumps(report, sort_keys=True)
+          print(line)
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f: print('    '+line,file=f)
+          with open(os.environ['GITHUB_OUTPUT'],'a') as f: print('report='+line,file=f)
+          if state!='active' or not last or now-last > dt.timedelta(hours=40):
+              raise SystemExit('::error::Catalogue import disabled or stale. Inspect Admitad real catalogue before the 72-hour withdrawal.')
+          PY
+  archive:
+    needs: check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Archive one aggregate report per ISO week on catalogue-health only
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPORT: ${{ needs.check.outputs.report }}
+        run: |
+          set -euo pipefail
+          # No checkout, third-party action, feed access or OIDC in this job.
+          repo="repos/$GITHUB_REPOSITORY"
+          branch=catalogue-health
+          week=$(date -u +%G-W%V)
+          parent=$(gh api "$repo/git/matching-refs/heads/$branch" --jq '.[] | select(.ref=="refs/heads/catalogue-health") | .object.sha')
+          if [[ -n "$parent" ]]; then
+            previous=$(gh api "$repo/git/commits/$parent" --jq '.message')
+            [[ "$previous" =~ ^Catalogue\ health\ [0-9]{4}-W[0-9]{2}$ ]] || { echo 'Unexpected branch history; refusing to overwrite'; exit 1; }
+            [[ "$previous" != "Catalogue health $week" ]] || exit 0
+          fi
+          jq -n --argjson data "$REPORT" '{tree:[{path:"health.json",mode:"100644",type:"blob",content:(($data|tojson)+"\n")}]}' > tree.json
+          tree=$(gh api "$repo/git/trees" --input tree.json --jq .sha)
+          jq -n --arg message "Catalogue health $week" --arg tree "$tree" --arg parent "$parent" '{message:$message,tree:$tree,parents:([$parent]|map(select(length>0)))}' > commit.json
+          sha=$(gh api "$repo/git/commits" --input commit.json --jq .sha)
+          if [[ -n "$parent" ]]; then
+            gh api -X PATCH "$repo/git/refs/heads/$branch" -f sha="$sha" -F force=false --silent
+          else
+            gh api -X POST "$repo/git/refs" -f ref="refs/heads/$branch" -f sha="$sha" --silent
+          fi

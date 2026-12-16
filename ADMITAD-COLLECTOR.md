@@ -12,9 +12,32 @@ The standard Ubuntu GitHub Actions runner in this **public** repository reads
 the feed progressively. No giant feed is downloaded by the owner or retained as
 an artifact. Standard public-repository runners are free. The job refuses a
 private repository, uses no paid runner, has a 45-minute timeout and serializes
-collector runs. Daily schedule: 04:37 UTC, plus manual dispatch and relevant
+collector runs. Daily schedule: 03:23 UTC, plus manual dispatch and relevant
 code pushes. GitHub can delay schedules or disable them after repository
 inactivity; inspect Actions status rather than claiming guaranteed delivery.
+
+## Operational checks
+
+After inactivity disabled the public workflow in December 2026, the daily
+schedule was reactivated by changing its cron expression. Catalogue health
+checks GitHub at 17:17 UTC daily. A disabled collector or no successful
+completed import for over 40 hours fails the check in Actions. This leaves
+a margin before the 72-hour withdrawal under normal scheduling delays.
+Notifications depend on GitHub Actions notification settings. Check both
+the Actions run and Supabase sync_runs before declaring recovery.
+
+On the first healthy check each ISO week an isolated job archives the
+seven-day run counts and latest successful completion on the separate
+catalogue-health branch, maintaining real repository activity. It uses no
+checkout, feed, stored credentials or OIDC. Only this archive job requests
+contents:write; the collector remains read-only. No product or visitor data
+is archived. These are workflow statistics, not sales or availability claims.
+Both schedules depend on GitHub Actions; this cannot guarantee uninterrupted
+execution during a GitHub outage, disabled Actions or denied archive writes.
+For recovery enable the Admitad real catalogue workflow and dispatch it on
+main. Never re-publish expired rows without a new complete feed scan.
+
+## Authentication
 
 GitHub obtains a short-lived OIDC token with audience `dealbot-admitad-collector`.
 The deployed `dealbot-sync` verifies its RSA signature against GitHub JWKS,
